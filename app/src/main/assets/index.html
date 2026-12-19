@@ -1,5 +1,9 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://tfhub.dev" crossorigin>
+<link rel="preconnect" href="https://www.kaggle.com" crossorigin>
 <title>11/A Real War</title>
 <style>
 :root{--bg:#0d1310;--card:#17211b;--line:#2a3a30;--fg:#eef3ea;--mut:#8da08f;--acc:#ff7a1a;--ok:#9bdc5a;--bad:#ff3b30}
@@ -148,13 +152,32 @@ if(sess)pull().then(()=>{$('gname').value=me.ad});prof();
 async function cam(f){
  v.srcObject?.getTracks().forEach(t=>t.stop());
  v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:f},width:{ideal:1280},height:{ideal:720}}});face=f;await v.play()}
+// Algılayıcılar sayfa açılır açılmaz arka planda iner (menüde beklerken), ikisi paralel yüklenir,
+// ilk yüklemeden sonra tarayıcıda (IndexedDB) saklanır: sonraki açılışlar saniyeler sürer.
+const IDB={coco:'indexeddb://11a-coco-lite-v1',pose:'indexeddb://11a-movenet-lightning-v1'};
+async function loadCoco(){
+ try{return await cocoSsd.load({modelUrl:IDB.coco})}catch(e){}
+ const m=await cocoSsd.load({base:'lite_mobilenet_v2'});
+ try{await m.model.save(IDB.coco)}catch(e){}
+ return m}
+async function loadPose(){
+ const cfg={modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,enableSmoothing:false},M=poseDetection.SupportedModels.MoveNet;
+ try{return await poseDetection.createDetector(M,{...cfg,modelUrl:IDB.pose})}catch(e){}
+ try{const d=await poseDetection.createDetector(M,cfg);try{await d.moveNetModel.save(IDB.pose)}catch(e){}return d}catch(e){return null}}
+let loading=null;
+function loadModels(){
+ return loading||(loading=(async()=>{
+  await tf.ready();
+  const [m,p]=await Promise.all([loadCoco(),loadPose()]);
+  const t=document.createElement('canvas');t.width=t.height=192;
+  try{await m.detect(t);await p?.estimatePoses(t)}catch(e){}
+  model=m;pose=p;prepare.warm=true})().catch(e=>{loading=null;throw e}))}
 async function prepare(){
  ac=ac||new AudioContext();
- if(face!=='environment'||!v.srcObject.active){say('Kamera açılıyor…');await cam('environment')}
- if(!model){say('Algılayıcı yükleniyor…');model=await cocoSsd.load({base:'lite_mobilenet_v2'})}
- if(!pose)try{pose=await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,{modelType:poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,enableSmoothing:false})}catch(e){}
- if(!prepare.warm){say('Hazırlanıyor…');const t=document.createElement('canvas');t.width=t.height=192;
-  try{await model.detect(t);await pose?.estimatePoses(t)}catch(e){}prepare.warm=true}}
+ const needCam=face!=='environment'||!v.srcObject?.active;
+ if(!model)say('Algılayıcı yükleniyor…');else if(needCam)say('Kamera açılıyor…');
+ await Promise.all([needCam?cam('environment'):0,loadModels()])}
+loadModels().catch(()=>{});
 
 // ---------- Oda ve ağ ----------
 async function open(h){
