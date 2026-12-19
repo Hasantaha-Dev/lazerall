@@ -68,7 +68,7 @@ li{list-style:none;padding:5px 0;border-bottom:1px solid var(--line);font-size:1
 <div id="hd"><h1>11/A <b>REAL WAR</b></h1><button class="tab on" data-t="play">Oyna</button><button class="tab" data-t="prof">Profil</button><button class="tab" data-t="board">Sıralama</button></div>
 <div class="pane" id="p-play"><div class="row"><div class="card"><div class="big" id="title">Savaşa hazır mısın?</div><p class="m" id="msg">Oda kur ya da kodla katıl.</p><input id="gname" maxlength="12" placeholder="Misafir adın"></div>
 <div class="card"><div id="entry" style="display:contents"><button id="host">Oda kur</button><input id="code" inputmode="numeric" maxlength="5" placeholder="Oda kodu"><button id="join">Odaya katıl</button></div>
-<div id="lobby" hidden style="display:none;flex-direction:column;gap:9px"><div id="plist"></div><div class="m">Rakipler seni yüzünden ve tişörtünden tanır. Ya aşağıdan renk seç ya da “Yüzümü ve üstümü tanıt” ile kaydol. Bacak, kol ve geri kalanını oyun maç sırasında kendisi öğrenir.</div><div id="sw"></div><button class="g" id="reg">Yüzümü ve üstümü tanıt</button><button id="go" hidden>Maçı başlat</button></div></div></div></div>
+<div id="lobby" style="display:none;flex-direction:column;gap:9px"><div id="plist"></div><div class="m">Rakipler seni yüzünden ve tişörtünden tanır. Ya aşağıdan renk seç ya da “Yüzümü ve üstümü tanıt” ile kaydol. Bacak, kol ve geri kalanını oyun maç sırasında kendisi öğrenir.</div><div id="sw"></div><button class="g" id="reg">Yüzümü ve üstümü tanıt</button><button id="go" hidden>Maçı başlat</button><button class="g" id="leave">Ana menüye dön</button></div></div></div></div>
 <div class="pane" id="p-prof" hidden></div><div class="pane" id="p-board" hidden></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
@@ -413,7 +413,13 @@ function hudFx(){
  $('fire').classList.toggle('off',waiting||dead||!ammo[wi])}
 
 // ---------- Kontroller ----------
-$('back').onclick=()=>{if(!isHost||Object.keys(P).length>1)return;running=false;winner='';playing=false;clearTimeout(dt);clearTimeout(rt);waiting=false;rlAt=0;sync()};
+function leaveRoom(){
+ playing=false;running=false;winner='';clearTimeout(dt);clearTimeout(rt);waiting=false;rlAt=0;
+ const p=peer;peer=null;hostConn=null;conns={};P={};try{p?.destroy()}catch(e){}
+ $('lobby').style.display='none';$('entry').style.display='contents';$('game').hidden=true;$('menu').hidden=false;
+ $('title').textContent='Savaşa hazır mısın?';say('Oda kur ya da kodla katıl.');info('');lock(false)}
+$('back').onclick=()=>{if(Object.keys(P).length>1)return;leaveRoom()};
+$('leave').onclick=leaveRoom;
 $('wpn').onclick=()=>{if(waiting)return;wi=(wi+1)%WPN.length;swAt=Date.now();last=0;ui()};
 $('host').onclick=()=>open(true);$('join').onclick=()=>open(false);
 $('go').onclick=()=>{for(const p of Object.values(P))Object.assign(p,{hp:MAXHP,k:0,dmg:0,hs:0});soloMode=Object.keys(P).length<2;running=true;winner='';sync()};
