@@ -56,14 +56,17 @@ li{list-style:none;padding:5px 0;border-bottom:1px solid var(--line);font-size:1
 #gun3{z-index:1;pointer-events:none}
 #regv{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:18px;text-shadow:0 2px 5px #000;font-weight:800;text-align:center}
 #regv i{width:min(62vw,50vh);height:52vh;display:flex;flex-direction:column;align-items:center;gap:8px}
-#regv i span{display:block}#regv #rface{height:40%;aspect-ratio:1;border:3px dashed #ffd23f;border-radius:50%}#regv #rshirt{flex:1;width:100%;border:3px dashed var(--ok);border-radius:16px}
+#regv>div:first-child{pointer-events:none}#regv>div:last-child{position:relative;z-index:3}
+#regv i span{display:block}#regv i span.mv{position:fixed;touch-action:none;cursor:grab}
+#regv .rh{position:absolute;width:34px;height:34px;border-radius:50%;background:#ffffffd0;border:3px solid #111;right:-10px;bottom:-10px;touch-action:none}
+#regv #rface .rh{right:calc(14.6% - 17px);bottom:calc(14.6% - 17px)}#regv #rface{height:40%;aspect-ratio:1;border:3px dashed #ffd23f;border-radius:50%}#regv #rshirt{flex:1;width:100%;border:3px dashed var(--ok);border-radius:16px}
 .pop{position:fixed;z-index:4;left:50%;top:42%;font-weight:900;font-size:30px;text-shadow:0 2px 6px #000;pointer-events:none;animation:pop .9s ease-out forwards}
 @keyframes pop{from{transform:translate(-50%,0) scale(1.7)}to{transform:translate(-50%,-90px) scale(1);opacity:0}}
 </style></head><body>
 <video id="v" playsinline muted></video><canvas id="c"></canvas>
 <div id="game" hidden><button class="hud pill" id="back" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>Menüye dön</span></button><div class="hud" id="top"><div id="stat"></div><div class="bar"><div id="me"></div></div><div id="info"></div></div>
 <canvas id="gun3"></canvas><button class="hud pill" id="wpn"></button><button class="hud pill" id="rel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span>Yenile</span></button><div class="hud" id="ammo"><div><b id="am"></b><small id="amx"></small></div><i id="amb"><u></u></i></div><button class="hud" id="fire" aria-label="Ateş"><svg class="ring" viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="46"/><circle class="prg" id="fring" cx="50" cy="50" r="46"/></svg><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="7.2"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 1.8v4.6M12 17.6v4.6M1.8 12h4.6M17.6 12h4.6"/></svg><span>ATEŞ</span></button></div>
-<div id="regv" hidden><div>Telefonu kolunu uzatarak tut: yüzün sarı daireye, tişörtün yeşil çerçeveye otursun</div><i><span id="rface"></span><span id="rshirt"></span></i><div><button id="shot">Çek</button> <button class="g" id="noreg">Vazgeç</button></div></div>
+<div id="regv" hidden><div>Telefonu kolunu uzatarak tut: yüzün sarı daireye, tişörtün yeşil çerçeveye otursun.<br><small>Çerçeveleri sürükleyip yerini değiştir, köşedeki yuvarlaktan boyutunu ayarla.</small></div><i><span id="rface"></span><span id="rshirt"></span></i><div><button id="shot">Çek</button> <button class="g" id="rreset">Sıfırla</button> <button class="g" id="noreg">Vazgeç</button></div></div>
 <div id="menu">
 <div id="hd"><h1>11/A <b>REAL WAR</b></h1><button class="tab on" data-t="play">Oyna</button><button class="tab" data-t="prof">Profil</button><button class="tab" data-t="board">Sıralama</button></div>
 <div class="pane" id="p-play"><div class="row"><div class="card"><div class="big" id="title">Savaşa hazır mısın?</div><p class="m" id="msg">Oda kur ya da kodla katıl.</p><input id="gname" maxlength="12" placeholder="Misafir adın"></div>
@@ -275,7 +278,26 @@ function who(r,box){
   L.h=mix(L.h||P[A.id].hs,th);L.l=mix(L.l,tl)}
  lastId.id=A.id;lastId.box=box;lastId.at=Date.now();
  return A.id}
-$('reg').onclick=async()=>{try{await cam('user');$('menu').hidden=true;$('regv').hidden=false}catch(e){say('Ön kamera açılamadı.')}};
+$('reg').onclick=async()=>{try{await cam('user');$('menu').hidden=true;$('regv').hidden=false;rbInit()}catch(e){say('Ön kamera açılamadı.')}};
+// Yüz ve tişört çerçeveleri elle taşınır / boyutlandırılır; konum telefonda hatırlanır.
+const RBK='regBox',RBD={},RBC={},cl2=(q,a,b)=>Math.max(a,Math.min(b,q));
+const rbApply=(id,b)=>{const el=$(id);el.style.left=b[0]*innerWidth+'px';el.style.top=b[1]*innerHeight+'px';el.style.width=b[2]*innerWidth+'px';el.style.height=b[3]*innerHeight+'px'};
+function rbInit(){
+ const W=innerWidth,H=innerHeight;let sv=null;try{sv=JSON.parse(localStorage[RBK]||'null')}catch(e){}
+ for(const id of['rface','rshirt']){const el=$(id);el.classList.remove('mv');el.style.left=el.style.top=el.style.width=el.style.height=''}
+ for(const id of['rface','rshirt']){const r=$(id).getBoundingClientRect();RBD[id]=[r.left/W,r.top/H,r.width/W,r.height/H]}
+ for(const id of['rface','rshirt']){const ok=Array.isArray(sv?.[id])&&sv[id].length===4&&sv[id].every(Number.isFinite);RBC[id]=ok?sv[id]:RBD[id].slice();$(id).classList.add('mv');rbApply(id,RBC[id])}}
+for(const id of['rface','rshirt']){
+ const el=$(id),h=document.createElement('b');h.className='rh';el.append(h);let mode=0,x0,y0,b0;
+ el.addEventListener('pointerdown',e=>{if(!el.classList.contains('mv'))return;mode=e.target===h?2:1;x0=e.clientX;y0=e.clientY;b0=RBC[id].slice();el.setPointerCapture(e.pointerId);e.preventDefault()});
+ el.addEventListener('pointermove',e=>{if(!mode)return;const W=innerWidth,H=innerHeight,dx=(e.clientX-x0)/W,dy=(e.clientY-y0)/H;let[l,t,w,hh]=b0;
+  if(mode===1){l=cl2(l+dx,0,1-w);t=cl2(t+dy,0,1-hh)}
+  else{w=cl2(w+dx,48/W,1-l);hh=cl2(hh+dy,48/H,1-t);
+   if(id==='rface'){const m=Math.min(Math.max(w*W,hh*H),(1-l)*W,(1-t)*H);w=m/W;hh=m/H}}
+  RBC[id]=[l,t,w,hh];rbApply(id,RBC[id])});
+ const end=()=>{if(!mode)return;mode=0;try{localStorage[RBK]=JSON.stringify(RBC)}catch(e){}};
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)}
+$('rreset').onclick=()=>{for(const id of['rface','rshirt']){RBC[id]=RBD[id].slice();rbApply(id,RBC[id])}try{localStorage.removeItem(RBK)}catch(e){}};
 const closeReg=async()=>{$('regv').hidden=true;$('menu').hidden=false;try{await cam('environment')}catch(e){}};
 $('noreg').onclick=closeReg;
 const scr2vid=el=>{const r=el.getBoundingClientRect(),W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight,s=Math.max(W/vw,H/vh);
@@ -330,7 +352,7 @@ async function detect(){
  if(hold){dt=setTimeout(detect,40);return}
  busy=true;const s=performance.now();
  await detectNow();
- busy=false;dt=setTimeout(detect,P[myId]?.hp>0?Math.max(40,(performance.now()-s)*.5):400)}
+ busy=false;dt=setTimeout(detect,P[myId]?.hp>0?Math.max(40,(performance.now()-s)*(fdt>26?3:fdt>19?1.5:.5)):400)}
 function target(){
  const X=v.videoWidth/2,Y=v.videoHeight/2;
  return people.map(p=>{const[a,b,w,h]=p.bbox,m=Math.max(w,h)*.12,ins=X>a&&X<a+w&&Y>b&&Y<b+h,near=X>a-m&&X<a+w+m&&Y>b-m&&Y<b+h+m;return near&&{p,ins,ar:w*h}})
@@ -339,7 +361,7 @@ function beep(f,t=.15){const o=ac.createOscillator(),g=ac.createGain();o.type='s
  o.frequency.exponentialRampToValueAtTime(60,ac.currentTime+t);g.gain.value=.15;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+t)}
 
 // ---------- 3D silah: AK-47 ----------
-const R=new THREE.WebGLRenderer({canvas:$('gun3'),alpha:true,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const R=new THREE.WebGLRenderer({canvas:$('gun3'),alpha:true,antialias:true});R.setPixelRatio(1);
 const scene=new THREE.Scene(),cam3=new THREE.PerspectiveCamera(50,1,.1,10),sun=new THREE.DirectionalLight(0xffffff,.7),rim=new THREE.DirectionalLight(0x8fb4ff,.4);
 sun.position.set(-1,2,1);rim.position.set(1,.6,-1);scene.add(new THREE.HemisphereLight(0xffffff,0x223322,.8),sun,rim);
 const cl=t=>Math.max(0,Math.min(1,t)),sm=(a,b,t)=>{t=cl((t-a)/(b-a));return t*t*(3-2*t)};
@@ -381,14 +403,25 @@ function flashTex(){const c=document.createElement('canvas');c.width=c.height=12
  q.fillStyle=g;q.fillRect(0,0,128,128);q.strokeStyle='rgba(255,230,150,.9)';q.lineWidth=3;
  for(let i=0;i<6;i++){const a=i*Math.PI/3+.3;q.beginPath();q.moveTo(64,64);q.lineTo(64+Math.cos(a)*62,64+Math.sin(a)*62);q.stroke()}
  return new THREE.CanvasTexture(c)}
+function mergeGeos(list){
+ let vc=0,ic=0;for(const q of list){vc+=q.attributes.position.count;ic+=q.index.count}
+ const pos=new Float32Array(vc*3),nor=new Float32Array(vc*3),col=new Float32Array(vc*3),idx=new Uint16Array(ic);let vo=0,io=0;
+ for(const q of list){pos.set(q.attributes.position.array,vo*3);nor.set(q.attributes.normal.array,vo*3);col.set(q.attributes.color.array,vo*3);
+  for(let i=0;i<q.index.count;i++)idx[io+i]=q.index.array[i]+vo;vo+=q.attributes.position.count;io+=q.index.count;q.dispose()}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setIndex(new THREE.BufferAttribute(idx,1));return g}
 function buildAK(){
  const G=new THREE.Group(),parts={};for(const k of['body','mag','bolt','lh','rh']){parts[k]=new THREE.Group();G.add(parts[k])}
- const mats={s:new THREE.MeshStandardMaterial({metalness:.4,roughness:.42}),w:new THREE.MeshStandardMaterial({metalness:.02,roughness:.62}),c:new THREE.MeshStandardMaterial({metalness:0,roughness:.95})};
+ const mats={s:new THREE.MeshStandardMaterial({metalness:.4,roughness:.42,vertexColors:true}),w:new THREE.MeshStandardMaterial({metalness:.02,roughness:.62,vertexColors:true}),c:new THREE.MeshStandardMaterial({metalness:0,roughness:.95,vertexColors:true})},bucket={};
  for(const o of akSpec()){
-  const m=new THREE.Mesh(o.t==='b'?new THREE.BoxGeometry(...o.s):new THREE.CylinderGeometry(o.r,o.r,o.len,14),mats[o.m].clone());
-  m.material.color.setHex(o.c);m.position.set(...o.p);m.rotation.order='YXZ';
-  if(o.t==='c')m.rotation.x=Math.PI/2;else m.rotation.set(o.rx||0,o.ry||0,0);
-  parts[o.g].add(m)}
+  const geo=o.t==='b'?new THREE.BoxGeometry(...o.s):new THREE.CylinderGeometry(o.r,o.r,o.len,14),m=new THREE.Object3D();
+  m.position.set(...o.p);m.rotation.order='YXZ';if(o.t==='c')m.rotation.x=Math.PI/2;else m.rotation.set(o.rx||0,o.ry||0,0);
+  m.updateMatrix();geo.applyMatrix4(m.matrix);
+  const col=new THREE.Color(o.c),n=geo.attributes.position.count,ca=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ca[i*3]=col.r;ca[i*3+1]=col.g;ca[i*3+2]=col.b}
+  geo.setAttribute('color',new THREE.BufferAttribute(ca,3));
+  (bucket[o.g+o.m]||(bucket[o.g+o.m]={g:o.g,m:o.m,l:[]})).l.push(geo)}
+ for(const q of Object.values(bucket)){const me=new THREE.Mesh(mergeGeos(q.l),mats[q.m]);me.frustumCulled=false;parts[q.g].add(me)}
  const tex=flashTex(),fm=new THREE.MeshBasicMaterial({map:tex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),
   p1=new THREE.Mesh(new THREE.PlaneGeometry(.5,.5),fm),p2=new THREE.Mesh(new THREE.PlaneGeometry(.5,.5),fm);p2.rotation.y=Math.PI/2;
  G.fl=new THREE.Group();G.fl.add(p1,p2);G.fl.position.set(0,.003,-.75);G.fl.visible=false;G.add(G.fl);
@@ -458,7 +491,9 @@ $('fire').onpointerdown=async()=>{
 $('rel').onclick=()=>{const g=WPN[wi];if(waiting||ammo[wi]===g.mag)return;waiting=true;rlAt=Date.now();info('Dolduruluyor…');
  rt=setTimeout(()=>{ammo[wi]=g.mag;waiting=false;rlAt=0;ui();info('')},g.rl)};
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&playing)try{await prepare();detect()}catch(e){info('Kamera açılamadı')}});
+let lf=0,fdt=16;
 function draw(){
+ requestAnimationFrame(draw);const nw=performance.now();if(nw-lf<15)return;fdt=fdt*.9+Math.min(100,nw-lf)*.1;lf=nw;
  const W=innerWidth,H=innerHeight,vw=v.videoWidth,vh=v.videoHeight;
  if(c.width!==W||c.height!==H){c.width=W;c.height=H}x.clearRect(0,0,W,H);
  if(playing&&vw){
@@ -469,6 +504,6 @@ function draw(){
   if(Date.now()-mark<200){x.strokeStyle='#fff';x.lineWidth=5;x.beginPath();for(const[i,j]of[[1,1],[1,-1],[-1,1],[-1,-1]]){x.moveTo(W/2+i*12,H/2+j*12);x.lineTo(W/2+i*30,H/2+j*30)}x.stroke()}
   if(Date.now()-hurt<300){x.fillStyle='#ff3b3055';x.fillRect(0,0,W,H)}
   gun3d(W,H);hudFx()}
- requestAnimationFrame(draw)}
+ }
 draw();
 </script></body></html>
