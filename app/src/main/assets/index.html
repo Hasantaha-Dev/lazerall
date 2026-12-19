@@ -291,8 +291,12 @@ async function analyse([a,b,w,h]){
  const out={z:fy<.18?'kafa':fy<.55?'gövde':'bacak',head:[a+w*.3,b,w*.4,h*.14],torso:[a+w*.3,b+h*.22,w*.4,h*.28],legs:[a+w*.28,b+h*.58,w*.44,h*.32]};
  if(!pose)return out;
  try{
-  crop.width=Math.max(8,Math.round(w));crop.height=Math.max(8,Math.round(h));crop.getContext('2d').drawImage(v,a,b,w,h,0,0,crop.width,crop.height);
+  if(crop.width!==192)crop.width=crop.height=192;
+  const cx=crop.getContext('2d'),sc=192/Math.max(w,h),ox=(192-w*sc)/2,oy=(192-h*sc)/2;
+  cx.fillStyle='#000';cx.fillRect(0,0,192,192);cx.drawImage(v,a,b,w,h,ox,oy,w*sc,h*sc);
+  pose.reset?.();
   const k=(await pose.estimatePoses(crop))[0]?.keypoints;if(!k)return out;
+  for(const q of k){q.x=(q.x-ox)/sc;q.y=(q.y-oy)/sc}
   const p={x:X-a,y:Y-b},ok=i=>k[i].score>.3,m=(x,y,ww,hh)=>[a+x,b+y,ww,hh];
   const s=ok(5)&&ok(6)?Math.max(Math.hypot(k[5].x-k[6].x,k[5].y-k[6].y),h*.12):h*.2;
   const hipY=ok(11)&&ok(12)?(k[11].y+k[12].y)/2:ok(11)?k[11].y:ok(12)?k[12].y:null;
@@ -309,11 +313,23 @@ async function analyse([a,b,w,h]){
   if([[11,13],[13,15],[12,14],[14,16]].some(([i,j])=>near(i,j,s*.3)))return set('bacak');
  }catch(e){}
  return out}
+// Aynı anda tek bir algılama çalışır (döngü ve ateş aynı işi paylaşır, GPU'yu ikiye katlamaz).
+let detP=null,hold=0;
+function detectNow(){return detP||(detP=(async()=>{
+ try{const r=(await model.detect(v,10,.35)).filter(p=>p.class==='person');if(r.length){people=r;peopleAt=Date.now()}else if(Date.now()-peopleAt>500)people=[]}catch(e){}
+ finally{detP=null}})())}
+// Seri atışta (SMG) her mermi için ayrı poz analizi yığılıp donma yapıyordu: sürerken ya da hemen sonrasında aynı hedefe atılan mermiler aynı sonucu paylaşır.
+let shotP=null,shotBox=null,shotEnd=0,shotRun=false;
+function shotInfo(box){
+ if(shotP&&iou(shotBox,box)>.6&&(shotRun||Date.now()-shotEnd<250))return shotP;
+ shotBox=box;shotRun=true;hold++;
+ return shotP=(async()=>{try{const an=await analyse(box);return{an,id:who(an,box)}}finally{shotRun=false;shotEnd=Date.now();hold--}})()}
 // Algılama döngüsü cihaza uyum sağlar: işlem uzadıkça bekleme artar, elenince yavaşlar.
 async function detect(){
  clearTimeout(dt);if(!playing||busy)return;if(document.hidden){dt=setTimeout(detect,500);return}
+ if(hold){dt=setTimeout(detect,40);return}
  busy=true;const s=performance.now();
- try{const r=(await model.detect(v,10,.35)).filter(p=>p.class==='person');if(r.length){people=r;peopleAt=Date.now()}else if(Date.now()-peopleAt>500)people=[]}catch(e){}
+ await detectNow();
  busy=false;dt=setTimeout(detect,P[myId]?.hp>0?Math.max(40,(performance.now()-s)*.5):400)}
 function target(){
  const X=v.videoWidth/2,Y=v.videoHeight/2;
@@ -382,6 +398,9 @@ const ak=buildAK(),guns=[ak,ak,ak];
 // boşalan kovanlar
 const brassMat=new THREE.MeshStandardMaterial({color:0xd9a441,metalness:.8,roughness:.3}),
  casings=[...Array(10)].map(()=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,.032,8),brassMat);m.visible=false;m.v=new THREE.Vector3();m.t=0;scene.add(m);return m});
+(function warmGun(){ak.fl.visible=true;casings.forEach(m=>m.visible=true);
+ try{R.setSize(64,64,false);R.compile(scene,cam3);R.render(scene,cam3)}catch(e){}
+ ak.fl.visible=false;casings.forEach(m=>m.visible=false)})();
 let ci=0,seenShot=0,shotR=0,lastDraw=Date.now();
 function spawnBrass(g,now){const m=casings[ci++%casings.length];m.position.set(.06,.03,-.03);g.localToWorld(m.position);
  m.v.set(.9+Math.random()*.5,1.1+Math.random()*.6,.3+Math.random()*.4);m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);m.t=now;m.visible=true}
@@ -405,12 +424,14 @@ function gun3d(W,h){
  for(const m of casings)if(m.visible){m.v.y-=6*dtf;m.position.addScaledVector(m.v,dtf);m.rotation.x+=dtf*20;m.rotation.z+=dtf*14;if(now-m.t>800)m.visible=false}
  R.render(scene,cam3)}
 // Ateş/yenile düğmelerinin akıcı durumu (bekleme halkası, yenileme ilerlemesi)
+const hv={},put=(k,val,f)=>{if(hv[k]!==val){hv[k]=val;f(val)}};
 function hudFx(){
  const n=Date.now(),g=WPN[wi],cd=cl((n-last)/g.cd),dead=!(P[myId]?.hp>0);
- $('fring').style.strokeDashoffset=last?289*cd:289;
- $('rel').style.setProperty('--p',waiting?100*cl((n-rlAt)/g.rl):0);
- $('rel').classList.toggle('spin',waiting);$('rel').classList.toggle('need',!waiting&&ammo[wi]===0);
- $('fire').classList.toggle('off',waiting||dead||!ammo[wi])}
+ put('fr',last?Math.round(289*cd):289,q=>$('fring').style.strokeDashoffset=q);
+ put('rp',waiting?Math.round(100*cl((n-rlAt)/g.rl)):0,q=>$('rel').style.setProperty('--p',q));
+ put('sp',waiting,q=>$('rel').classList.toggle('spin',q));
+ put('nd',!waiting&&ammo[wi]===0,q=>$('rel').classList.toggle('need',q));
+ put('of',waiting||dead||!ammo[wi],q=>$('fire').classList.toggle('off',q))}
 
 // ---------- Kontroller ----------
 function leaveRoom(){
@@ -428,9 +449,9 @@ $('fire').onpointerdown=async()=>{
  if(!ammo[wi]){$('rel').onclick();return}
  const w=wi;last=Date.now();ammo[w]--;rs.a++;me.silah[w]++;ui();beep(WPN[w].f);
  let p=target();
- if(!p&&model){try{const r=(await model.detect(v,10,.35)).filter(q=>q.class==='person');if(r.length){people=r;peopleAt=Date.now()}}catch(e){}p=target()}
+ if(!p&&model){await detectNow();p=target()}
  if(!p){pop('ISKA','#aaa');return}
- const an=await analyse(p.bbox);let id=who(an,p.bbox);if(!id&&Object.keys(P).length<2)id='dummy';if(!playing)return;
+ const{an,id:id0}=await shotInfo(p.bbox);let id=id0;if(!id&&Object.keys(P).length<2)id='dummy';if(!playing)return;
  if(!id){info('Kimi vurduğunu seçemedim');pop('ISKA','#aaa');return}
  const z=an.z,[ad,dmg,col]=ZONE[z];
  rs.h++;mark=Date.now();info((P[id]?.ad||'Test hedefi')+' vuruldu');pop(ad+' -'+Math.round(dmg*WPN[w].k),col);beep(z==='kafa'?1800:300,.2);if(P[id])send({hit:id,z,w})};
