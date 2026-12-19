@@ -14,6 +14,6 @@ jobs:
       - run: gradle assembleRelease
         env: { KEY_PASS: "${{ secrets.KEY_PASS }}" }
       - run: |
-          cp app/build/outputs/apk/release/app-release.apk isik-duellosu.apk
+          cp build/outputs/apk/release/*.apk isik-duellosu.apk
           gh release create "v$GITHUB_RUN_NUMBER" isik-duellosu.apk --title "Sürüm 1.$GITHUB_RUN_NUMBER" --notes "Güncelleme"
         env: { GH_TOKEN: "${{ github.token }}" }
