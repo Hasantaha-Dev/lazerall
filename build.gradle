@@ -1,6 +1,13 @@
 plugins { id 'com.android.application' version '8.5.2' }
 def surum = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
-android {
+android { sourceSets {
+    main {
+        manifest.srcFile 'app/src/main/AndroidManifest.xml'
+        java.srcDirs = ['app/src/main/java']
+        res.srcDirs = ['app/src/main/res']
+        assets.srcDirs = ['app/src/main/assets']
+    }
+}
   namespace 'com.duello.ar'
   compileSdk 34
   buildFeatures { buildConfig true }
